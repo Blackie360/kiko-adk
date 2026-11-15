@@ -14,7 +14,7 @@ python3.13 -m venv .venv
 
 Open http://localhost:8766. On first startup Kiko creates its own `data/login-token`; read that local file to sign in. Add a **Google Gemini API key** in Settings. Keys are local runtime configuration and must never enter Git. Model availability and billing depend on your Google account; the menu offers `gemini-2.5-flash` and `gemini-2.5-pro`. The local Gemini setup has been live-tested; this does not verify every model or integration.
 
-This is a loopback-only personal demo. Cookies are HttpOnly and SameSite=Strict, with Secure disabled for local HTTP. Host and Origin checks admit only localhost/127.0.0.1 (plus the test client host), and mutations require `X-Kiko-Agent: 1`. Do not expose this HTTP server publicly. The Pi deployment uses a loopback listener reached through an SSH tunnel; no public exposure or TLS proxy is configured.
+This is a loopback-only personal demo. Cookies are HttpOnly and SameSite=Strict, with Secure enabled for HTTPS and disabled for local HTTP. Host and Origin checks admit localhost/127.0.0.1 (plus the test client host) and the exact explicitly configured HTTPS origin, and mutations require `X-Kiko-Agent: 1`. Do not expose this HTTP server publicly. The Pi deployment uses a loopback listener behind private Tailscale HTTPS. The SSH tunnel remains available; no public Funnel is enabled.
 
 ## Execution and safeguards
 
@@ -45,7 +45,11 @@ The repository excludes virtual environments, runtime data, settings, login toke
 
 The supplied `deploy/kiko.service` runs as `blackie` from `/home/blackie/kiko-adk`, listens only on **127.0.0.1:8780**, and keeps private data in `/home/blackie/kiko-data`. WhatsApp is disabled. Existing Piko services and Tailscale routes are untouched.
 
-From your computer, keep this SSH tunnel running:
+Primary private URL: **https://blackiepie.tail3daf79.ts.net:9444**. Your device must be connected to the tailnet and permitted by its existing access rules. Kiko still requires its separate login token.
+
+The approved Tailscale Serve route proxies only port 9444 to 127.0.0.1:8780. `deploy/10-tailnet.conf` sets `KIKO_HTTPS_ORIGIN` to that exact origin; install it as `/etc/systemd/system/kiko.service.d/10-tailnet.conf`. HTTPS cookies are Secure, and the tailnet hostname is rejected over plain HTTP. Existing 443 and 9443 routes remain unchanged; no ACL or Funnel changes are needed.
+
+Optional SSH access: from your computer, keep this tunnel running:
 
 ```sh
 ssh -N -L 127.0.0.1:8767:127.0.0.1:8780 blackiepie
@@ -61,7 +65,7 @@ sudo systemctl restart kiko
 sudo journalctl -u kiko
 ```
 
-Dependencies stay in the deployment's own `.venv`. Do not reuse Piko's environment or configuration. The optional webhook receiver is not deployed. No firewall, Tailscale route, SSH configuration or existing credentials need changing.
+Dependencies stay in the deployment's own `.venv`. Do not reuse Piko's environment or configuration. The optional webhook receiver is not deployed. No firewall, SSH configuration, ACL, Funnel or Piko credential changes are made. Only the approved additional Tailscale Serve route is configured.
 
 ## Verification history and recovery
 

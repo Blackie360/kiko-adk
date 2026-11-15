@@ -23,6 +23,20 @@ os.umask(0o077)
 BROWSER_PORT = int(os.environ.get('KIKO_BROWSER_PORT', '8766'))
 if not 1 <= BROWSER_PORT <= 65535: raise ValueError('Invalid Kiko browser port')
 LOCAL_ORIGINS = {f'http://localhost:{BROWSER_PORT}', f'http://127.0.0.1:{BROWSER_PORT}'}
+# Explicit deployment origin only; no wildcard hosts or origins.
+from urllib.parse import urlsplit
+HTTPS_ORIGIN = os.environ.get('KIKO_HTTPS_ORIGIN', '')
+ALLOWED_HOSTS = {'localhost', '127.0.0.1', 'testserver'}
+HTTPS_HOST = None
+if HTTPS_ORIGIN:
+    parsed = urlsplit(HTTPS_ORIGIN)
+    if (parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password
+            or parsed.path or parsed.query or parsed.fragment):
+        raise ValueError('KIKO_HTTPS_ORIGIN must be an exact HTTPS origin without a path')
+    HTTPS_HOST = parsed.hostname
+    ALLOWED_HOSTS.add(HTTPS_HOST)
+    LOCAL_ORIGINS.add(HTTPS_ORIGIN)
+
 WORKSPACE = BASE / "workspace"
 WORKSPACE.mkdir(mode=0o700, exist_ok=True)
 SECRET = DATA / 'login-token'
@@ -62,8 +76,10 @@ app.mount('/static', StaticFiles(directory=BASE/'static'), name='static')
 
 @app.middleware('http')
 async def security(request: Request, call_next):
-    if request.url.hostname not in {'localhost','127.0.0.1','testserver'}:
+    if request.url.hostname not in ALLOWED_HOSTS:
         return JSONResponse({'detail':'Host rejected'},403)
+    if HTTPS_HOST and request.url.hostname == HTTPS_HOST and request.url.scheme != 'https':
+        return JSONResponse({'detail':'HTTPS required'},403)
     if request.method != 'GET' and not (WHATSAPP_ROUTE_ENABLED and request.url.path == '/integrations/whatsapp/relay'):
         if request.headers.get('x-kiko-agent') != '1': return JSONResponse({'detail':'Request rejected'},403)
         origin = request.headers.get('origin')
@@ -112,7 +128,7 @@ async def login(body: Login, request: Request):
     token=secrets.token_urlsafe(32)
     DB.execute('INSERT INTO sessions VALUES (?,?)',(hashlib.sha256(token.encode()).hexdigest(),time.time()+86400)); DB.commit()
     response=JSONResponse({'ok':True})
-    response.set_cookie('kiko_session',token,secure=False,httponly=True,samesite='strict',max_age=86400)
+    response.set_cookie('kiko_session',token,secure=request.url.scheme == 'https',httponly=True,samesite='strict',max_age=86400)
     return response
 
 @app.post('/api/logout')
