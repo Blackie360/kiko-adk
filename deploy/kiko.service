@@ -1,0 +1,23 @@
+[Unit]
+Description=Kiko ADK local assistant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=blackie
+Group=blackie
+WorkingDirectory=/home/blackie/kiko-adk
+Environment=KIKO_AGENT_DATA=/home/blackie/kiko-data
+Environment=KIKO_BROWSER_PORT=8767
+Environment=KIKO_WHATSAPP_ENABLED=0
+Environment=OTEL_SDK_DISABLED=true
+ExecStart=/home/blackie/kiko-adk/.venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8780 --no-access-log
+Restart=on-failure
+RestartSec=5
+UMask=0077
+KillMode=control-group
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

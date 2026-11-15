@@ -1,0 +1,6 @@
+google-adk==2.13.0
+fastapi
+uvicorn
+httpx
+python-multipart
+openai
