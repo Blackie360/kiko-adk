@@ -3,35 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Kiko</title>
+<title>PiOps</title>
 <meta name="description" content="A local Google ADK assistant with text chat, explicit command approvals, and task history.">
 <meta name="theme-color" content="#f4f0e8">
 <link rel="icon" href="/static/favicon.ico?v=2" type="image/x-icon" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="Kiko">
+<meta property="og:title" content="PiOps">
 <meta property="og:description" content="Your home lab. One conversation. Live voice, tasks, and devices.">
 <meta property="og:url" content="http://127.0.0.1:8766/">
 <meta property="og:image" content="http://127.0.0.1:8766/static/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Kiko — Your home lab. One conversation.">
+<meta property="og:image:alt" content="PiOps — Your home lab. One conversation.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Kiko">
+<meta name="twitter:title" content="PiOps">
 <meta name="twitter:description" content="Your home lab. One conversation.">
 <meta name="twitter:image" content="http://127.0.0.1:8766/static/og-image.png">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
 <link rel="stylesheet" href="/static/style.css">
 <script src="/static/markdown.js" defer></script>
 <script src="/static/voice-control.js" defer></script>
+<script src="/static/reply-voice.js" defer></script>
 <script src="/static/app.js" defer></script>
 </head>
 <body>
 
 <div id="login" class="overlay">
  <form id="loginForm" class="card">
-  <div class="brand"><span class="sigil" aria-hidden="true"></span>Kiko</div>
+  <div class="brand"><span class="sigil" aria-hidden="true"></span>PiOps</div>
   <p class="loginContext">Your home lab, within reach.</p>
   <h1>Mission control<br>with Google ADK.</h1>
   <p>Enter your access code to open the console.</p>
@@ -43,12 +44,12 @@
 
 <div id="shell" hidden>
  <aside id="rail">
-  <div class="brand"><span class="sigil" aria-hidden="true"></span>Kiko</div>
+  <div class="brand"><span class="sigil" aria-hidden="true"></span>PiOps</div>
   <button id="newChat">＋ New mission<kbd>⌘K</kbd></button>
   <div class="eyebrow">Mission log</div>
   <nav id="chats" aria-label="Conversations"></nav>
   <footer>
-   <div class="uplink"><span class="dot"></span>Kiko · Local demo</div>
+   <div class="uplink"><span class="dot"></span>PiOps · Local demo</div>
    <div class="railNav">
     <button id="devicesOpen" class="quiet">Devices</button>
     <button id="metricsOpen" class="quiet">Dashboard</button>
@@ -90,7 +91,7 @@
 
   <form id="composer">
    <div id="orb" class="orb" data-state="idle" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-   <textarea id="prompt" rows="1" placeholder="Ask Kiko to do something…" aria-label="Your request" required></textarea>
+   <textarea id="prompt" rows="1" placeholder="Ask PiOps to do something…" aria-label="Your request" required></textarea>
    <div class="composerFoot">
     <small id="hint">Commands run only after your approval.</small>
     <button id="stop" type="button" class="danger" hidden>Stop task</button>
@@ -103,8 +104,15 @@
   <label>Optional task workspace for bounded file diffs <input id="auditWorkspace" placeholder="/path/to/your/project" autocomplete="off"></label>
   <div id="voiceConfirm" hidden role="status"><span>Do you want me to stop the task?</span> <button id="voiceConfirmYes" type="button">Yes, stop task</button> <button id="voiceConfirmNo" type="button">No, keep working</button></div>
   <div class="voiceOptions">
-   <label><input id="autoVoice" type="checkbox" disabled> Read new replies aloud</label>
-   <span id="voiceStatus" role="status" aria-live="polite">Text demo · Voice and web search unavailable</span>
+   <label><input id="autoVoice" type="checkbox"> Read new replies aloud</label>
+   <label id="fishVoiceOption" hidden><input id="fishVoice" type="checkbox"> Use Fish Audio (sends new chat replies to Fish Audio)</label>
+   <span id="voiceStatus" role="status" aria-live="polite">Checking spoken reply support…</span>
+  </div>
+  <div id="micOption" class="voiceOptions" hidden>
+   <button id="micAsk" class="quiet" type="button" aria-pressed="false" aria-describedby="micPrivacy">🎙 Ask by voice</button>
+   <button id="micCancel" class="quiet" type="button" hidden>Cancel</button>
+   <small id="micPrivacy">Stop &amp; send uploads the clip to Fish Audio and automatically sends the transcript to chat.</small>
+   <span id="micNote" role="status" aria-live="polite"></span>
   </div>
   <audio id="liveAudio" autoplay controls hidden></audio>
   <div id="liveTranscript" class="transcript" role="status" aria-live="polite"></div>
@@ -137,6 +145,7 @@
   <div class="eyebrow">Connection</div>
   <h2 id="settingsTitle">Connect Google Gemini</h2>
   <p>Your API key is saved privately on this computer. Chats and approved tool results are sent to Google Gemini to carry out your requests. API usage is billed to your Google Gemini account.</p>
+  <p><button id="gmailOpen" type="button" class="quiet">Connect or browse Gmail</button></p>
   <label>Google Gemini API key<input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" required></label>
   <label>Model<input id="model" value="gpt-6.1-sol" required></label>
   <p id="settingsError" class="error"></p>
@@ -165,6 +174,41 @@
  <p id="devicesChecked" class="quietText"></p>
  <p id="devicesError" class="error"></p>
 </dialog>
+
+<dialog id="gmailDialog" aria-labelledby="gmailTitle">
+ <div class="metricsHeader">
+  <div><div class="eyebrow">Read-only mailbox</div><h2 id="gmailTitle">Gmail</h2></div>
+  <button id="gmailClose" type="button" class="quiet">Close</button>
+ </div>
+ <p id="gmailStatus" role="status" aria-live="polite"></p>
+ <div id="gmailSetup" hidden>
+  <p>Run the one-time Google sign-in on your laptop, install the private grant file on the Pi, then check the connection here.</p>
+  <p><a href="https://github.com/Blackie360/kiko-adk#connect-gmail-read-only" target="_blank" rel="noopener noreferrer">PiOps setup steps</a></p>
+ </div>
+ <form id="gmailSearch" hidden>
+  <label for="gmailQuery">Search Gmail</label>
+  <input id="gmailQuery" type="search" maxlength="300" placeholder="is:unread subject:credits" autocomplete="off" required>
+  <button id="gmailSearchButton">Search</button>
+ </form>
+ <ul id="gmailResults" aria-label="Matching emails"></ul>
+ <section id="gmailMessage" hidden>
+  <h3 id="gmailSubject"></h3>
+  <p id="gmailSender"></p>
+  <pre id="gmailText"></pre>
+  <p>Summary and draft send the selected email text and headers to Gemini. Avoid sending sensitive mail with a free Gemini API key. Nothing is sent back to Gmail.</p>
+  <div class="actions">
+   <button id="gmailSummary" type="button">Summarize</button>
+   <button id="gmailDraft" type="button">Draft reply</button>
+  </div>
+  <textarea id="gmailGenerated" rows="8" readonly hidden aria-label="Gemini summary or draft"></textarea>
+ </section>
+ <div class="actions">
+  <button id="gmailCheck" type="button" class="quiet">Check connection</button>
+  <button id="gmailDisconnect" type="button" class="danger" hidden>Disconnect here</button>
+ </div>
+</dialog>
+<script src="/static/gmail.js" defer></script>
+<script src="/static/microphone.js" defer></script>
 
 </body>
 </html>
