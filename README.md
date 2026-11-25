@@ -1,6 +1,6 @@
-# Kiko — DevFest ADK demo
+# PiOps — DevFest ADK demo
 
-Kiko is an isolated, Piko-inspired local assistant, migrated from the FastAPI/SQLite app in `pi-command-center`. Its coordinator and two restricted research workers run through **Google ADK Python 2.13.0** (`LlmAgent`, `Runner`, `InMemorySessionService`, native function-call events). The Google Gemini connector is used; this project does not provide an OpenAI/LiteLLM connector.
+PiOps is an isolated, Piko-inspired local assistant, migrated from the FastAPI/SQLite app in `pi-command-center`. Its coordinator and two restricted research workers run through **Google ADK Python 2.13.0** (`LlmAgent`, `Runner`, `InMemorySessionService`, native function-call events). The Google Gemini connector is used; this project does not provide an OpenAI/LiteLLM connector.
 
 ## Run locally
 
@@ -12,9 +12,9 @@ python3.13 -m venv .venv
 .venv/bin/python -m uvicorn app:app --host 127.0.0.1 --port 8766
 ```
 
-Open http://localhost:8766. On first startup Kiko creates its own `data/login-token`; read that local file to sign in. Add a **Google Gemini API key** in Settings. Keys are local runtime configuration and must never enter Git. Model availability and billing depend on your Google account; the menu offers `gemini-2.5-flash` and `gemini-2.5-pro`. The local Gemini setup has been live-tested; this does not verify every model or integration.
+Open http://localhost:8766. On first startup PiOps creates its own `data/login-token`; read that local file to sign in. Add a **Google Gemini API key** in Settings. Keys are local runtime configuration and must never enter Git. Model availability and billing depend on your Google account; the menu offers `gemini-2.5-flash` and `gemini-2.5-pro`. The local Gemini setup has been live-tested; this does not verify every model or integration.
 
-This is a loopback-only personal demo. Cookies are HttpOnly and SameSite=Strict, with Secure enabled for HTTPS and disabled for local HTTP. Host and Origin checks admit localhost/127.0.0.1 (plus the test client host) and the exact explicitly configured HTTPS origin, and mutations require `X-Kiko-Agent: 1`. Do not expose this HTTP server publicly. The Pi deployment uses a loopback listener behind private Tailscale HTTPS. The SSH tunnel remains available; no public Funnel is enabled.
+This is a loopback-only personal demo. Cookies are HttpOnly and SameSite=Strict, with Secure enabled for HTTPS and disabled for local HTTP. Host and Origin checks admit localhost/127.0.0.1 (plus the test client host) and the exact explicitly configured HTTPS origin, and mutations require `X-PiOps-Agent: 1`. Do not expose this HTTP server publicly. The Pi deployment uses a loopback listener behind private Tailscale HTTPS. The SSH tunnel remains available; no public Funnel is enabled.
 
 ## Execution and safeguards
 
@@ -28,7 +28,7 @@ This is a loopback-only personal demo. Cookies are HttpOnly and SameSite=Strict,
 
 ## Isolation
 
-`KIKO_AGENT_DATA` optionally overrides this project's `data/`; all other environment options use the `KIKO_` namespace. WhatsApp credential lookup uses `KIKO_CREDENTIALS_DIRECTORY` and Kiko-specific credential names. Kiko ignores Piko's `PI_*` and `CREDENTIALS_DIRECTORY` configuration. Its session cookie is `kiko_session`. Google clients receive their API key explicitly; no global Google key is set. Telemetry export is disabled in the app process.
+`KIKO_AGENT_DATA` optionally overrides this project's `data/`; all other environment options use the `KIKO_` namespace. WhatsApp credential lookup uses `KIKO_CREDENTIALS_DIRECTORY` and Kiko-specific credential names. PiOps ignores Piko's `PI_*` and `CREDENTIALS_DIRECTORY` configuration. Its session cookie is `kiko_session`. Google clients receive their API key explicitly; no global Google key is set. Telemetry export is disabled in the app process.
 
 The repository excludes virtual environments, runtime data, settings, login tokens, credentials, logs and tests. The original Piko checkout remains unchanged. Tests and verification artifacts were preserved in a separate recovery archive before removal from the deliverable.
 
@@ -39,13 +39,13 @@ The repository excludes virtual environments, runtime data, settings, login toke
 - **Token streaming is not implemented**: ADK runs non-streaming model calls. The dashboard polls persisted activity and renders the final answer. This is not a live token stream.
 - **WhatsApp/FlareSend is disabled by default**. Adapter, media ledger, origin-bound approval and status logic are retained and tested offline. Provider contracts, credentials, webhook routing and actual sends are unverified. No receiver deployment is included.
 - Live voice, WhatsApp sends and Tailscale device integration remain unverified. Memory/uptime metrics show unavailable values on systems without Linux `/proc`.
-- The `openai` package remains only for backward-compatible error classification in inherited history diagnostics/tests; no OpenAI client or Agents SDK executes Kiko tasks. Google API errors are also classified without exposing provider messages.
+- The `openai` package remains only for backward-compatible error classification in inherited history diagnostics/tests; no OpenAI client or Agents SDK executes PiOps tasks. Google API errors are also classified without exposing provider messages.
 
 ## Pi deployment
 
 The supplied `deploy/kiko.service` runs as `blackie` from `/home/blackie/kiko-adk`, listens only on **127.0.0.1:8780**, and keeps private data in `/home/blackie/kiko-data`. WhatsApp is disabled. Existing Piko services and Tailscale routes are untouched.
 
-Primary private URL: **https://blackiepie.tail3daf79.ts.net:9444**. Your device must be connected to the tailnet and permitted by its existing access rules. Kiko still requires its separate login token.
+Primary private URL: **https://blackiepie.tail3daf79.ts.net:9444**. Your device must be connected to the tailnet and permitted by its existing access rules. PiOps still requires its separate login token.
 
 The approved Tailscale Serve route proxies only port 9444 to 127.0.0.1:8780. `deploy/10-tailnet.conf` sets `KIKO_HTTPS_ORIGIN` to that exact origin; install it as `/etc/systemd/system/kiko.service.d/10-tailnet.conf`. HTTPS cookies are Secure, and the tailnet hostname is rejected over plain HTTP. Existing 443 and 9443 routes remain unchanged; no ACL or Funnel changes are needed.
 

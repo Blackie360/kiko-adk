@@ -1,5 +1,5 @@
 'use strict';
-/* Kiko · Mission Control front end. No framework, no build step, strict CSP (no inline styles/scripts). */
+/* PiOps · Mission Control front end. No framework, no build step, strict CSP (no inline styles/scripts). */
 const $=id=>document.getElementById(id);
 const SVG_NS='http://www.w3.org/2000/svg';
 let current=null,state=null,run=null,last='',polling=false,primed=false;
@@ -8,7 +8,7 @@ let current=null,state=null,run=null,last='',polling=false,primed=false;
 async function api(path,body,method){
  let r;
  try{r=await fetch('/api/'+path,{method:method||(body===undefined?'GET':'POST'),headers:{'Content-Type':'application/json','X-Kiko-Agent':'1'},body:body===undefined?undefined:JSON.stringify(body)});}
- catch{throw Error('Connection to Kiko was interrupted. Check the local server and try again.');}
+ catch{throw Error('Connection to PiOps was interrupted. Check the local server and try again.');}
  const d=await r.json();
  if(!r.ok){if(r.status===401){$('login').hidden=false;$('shell').hidden=true;primed=false;}throw Error(d.detail||'Request failed');}
  return d;
@@ -90,7 +90,7 @@ async function render(){
  $('messages').replaceChildren();
  for(const m of d.messages){
   const el=node('div',undefined,'message '+m.role);
-  el.append(node('span',m.role==='user'?'You':'Kiko','role'));
+  el.append(node('span',m.role==='user'?'You':'PiOps','role'));
   if(m.role==='assistant'){el.append(rich(m.text));}
   else el.append(node('div',m.text,'text'));
   $('messages').append(el);
@@ -209,7 +209,7 @@ function stopVoice(){voiceEpoch++;if(player){player.pause();player=null;}if(audi
 async function voiceResponse(path,body,mime){
  let r;
  try{r=await fetch('/api/voice/'+path,{method:'POST',headers:{'X-Kiko-Agent':'1','Content-Type':mime||'application/json'},body:body||'{}'});}
- catch{throw Error('Connection to Kiko was interrupted. Try again.');}
+ catch{throw Error('Connection to PiOps was interrupted. Try again.');}
  if(!r.ok){const d=await r.json();throw Error(d.detail||'Voice request failed');}
  return r;
 }
@@ -444,7 +444,7 @@ $('liveVoice').onclick=async()=>{
   channel.onopen=()=>{voiceStatus('Listening — speak naturally. You can interrupt replies.');setOrb('listening');$('liveMute').hidden=false;$('liveMute').textContent='Mute mic';};
   channel.onmessage=({data})=>{
    let e;try{e=JSON.parse(data);}catch{return;}
-   if(e.type==='session.created')liveSend({type:'response.create',response:{output_modalities:['audio'],instructions:'Say briefly: Hello, I am Kiko. What would you like to do on your computer?'}});
+   if(e.type==='session.created')liveSend({type:'response.create',response:{output_modalities:['audio'],instructions:'Say briefly: Hello, I am PiOps. What would you like to do on your computer?'}});
    if(e.type==='error'){error(Error(e.error?.message||'Live voice error'));voiceStatus('Live voice error — see the message below.');setOrb('error');}
    if(e.type==='response.done'&&e.response?.status==='failed'){const detail=e.response.status_details?.error;error(Error(detail?.message||'Google Gemini could not generate a live reply. Check API credits and try again.'));voiceStatus('Live reply failed.');setOrb('error');}
    if(e.type==='conversation.item.input_audio_transcription.failed')error(Error('Could not hear your words. Check your selected microphone.'));
@@ -460,7 +460,7 @@ $('liveVoice').onclick=async()=>{
     voiceStatus('Hearing your voice…');setOrb('hearing');
    }
    if(e.type==='input_audio_buffer.speech_stopped')setOrb('listening');
-   if(e.type==='response.output_audio_transcript.done'){$('liveTranscript').textContent='Kiko: '+e.transcript;voiceStatus('Listening — speak naturally.');}
+   if(e.type==='response.output_audio_transcript.done'){$('liveTranscript').textContent='PiOps: '+e.transcript;voiceStatus('Listening — speak naturally.');}
    if(e.type==='conversation.item.input_audio_transcription.completed'){
     if(!e.item_id||liveSeenInputs.has(e.item_id))return;
     liveSeenInputs.add(e.item_id);
