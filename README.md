@@ -72,3 +72,68 @@ Dependencies stay in the deployment's own `.venv`. Do not reuse Piko's environme
 Before release, the real ADK 2.13.0 runtime passed 215 Python tests, 7 offline browser check groups, 17 voice-control state-machine checks, and 2 fail-closed webhook checks. Those tests are intentionally absent from this repository at the owner's request. They and their evidence remain recoverable in the sibling `kiko-recovery-2026-11-15` folder on the development computer. They must be restored separately to rerun the full regression suite.
 
 `requirements.lock` pins the exact dependencies. Python 3.13 is tested; an initial Python 3.15 attempt could not build a local watchdog dependency. The ADK package requires Python >=3.11. This is a personal administration tool, not an OS sandbox.
+
+## Connect Gmail (read-only)
+
+PiOps can search and read your mailbox from Settings → Connect or browse Gmail.
+If you explicitly click **Summarize** or **Draft reply**, it sends only the selected
+email's bounded plain-text excerpt and headers to your configured Google Gemini
+model. Avoid using a free Gemini project for sensitive email because Google
+may use free-tier content to improve its products. The output stays in the Gmail
+panel so you can review and copy it. PiOps
+does not send, create Gmail drafts, modify mailbox state, download attachments,
+or give the chat agent, WhatsApp, or voice workflow access to the inbox.
+
+1. Use a dedicated Google Cloud project. Enable Gmail API and configure the
+   OAuth consent screen. For an External app in Testing, add your account as a
+   test user. Create a **Desktop app** OAuth client and download the client JSON.
+   See [Google's Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python).
+2. On your laptop, from this checkout, install the locked dependencies and run
+   the one-time sign-in. The callback listens only on the laptop's loopback
+   interface; do not expose it to the network.
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.lock
+   .venv/bin/python connect_gmail.py /path/to/client_secret.json "$HOME/gmail-auth.json"
+   ```
+
+3. Sign in to the intended Gmail account and grant read-only access. Transfer the
+   resulting file to the Pi using a private channel such as SCP, then place it
+   at `$KIKO_AGENT_DATA/gmail-auth.json` (by default `data/gmail-auth.json` for a
+   local checkout, or `/home/blackie/kiko-data/gmail-auth.json` with the supplied
+   service). It must be owned by the account running PiOps and have mode `600`.
+   Replace the previous file atomically when reconnecting. Never commit or
+   share the OAuth client JSON or grant file. Keep the app account and its
+   dashboard private: anybody with access to the authenticated dashboard can
+   browse the connected mailbox.
+4. Open **Settings → Connect or browse Gmail → Check connection**, confirm the
+   account, then search e.g. `is:unread subject:credits`. Without Gemini configured,
+   search and reading still work.
+5. **Disconnect here** removes the stored grant from PiOps. To revoke it at
+   Google as well, remove the dedicated OAuth app from
+   [Google Account connections](https://myaccount.google.com/connections).
+   External OAuth apps in Testing receive refresh tokens that expire after seven
+   days; repeat the one-time setup and replace the expired grant when needed.
+
+## Voice: speak to PiOps and hear new answers
+
+- **Read new replies aloud** reads each new dashboard reply automatically, never
+  old messages. It starts on when an appropriate local browser voice is
+  available. Uncheck it to mute. Your browser may require a tap on the page or
+  permission to play sound.
+- On the Pi set **FISH_AUDIO_API_KEY** in the service's private environment,
+  never in Git or the browser. Set **FISH_AUDIO_VOICE_ID** to a Fish Audio voice
+  you have permission to use (for example, an original bright cartoon-style
+  voice). With both configured, turn on **Use Fish Audio** once. Subsequent
+  dashboard replies are sent to Fish Audio automatically for playback.
+- With a Fish Audio key configured, open PiOps over HTTPS or localhost and use
+  **Ask by voice**, then **Stop & send**. This sends the recording to Fish Audio
+  for transcription and the resulting text automatically to normal PiOps chat.
+  The recording is not stored by PiOps; the transcript is kept just like typed
+  chat. **Cancel** discards the current recording. The microphone turns off
+  after each turn, when the tab is hidden, or after 25 seconds. There is no
+  always-listening mode. Command approval settings apply as they do to typed chat.
+
+[Fish Audio speech to text](https://docs.fish.audio/api-reference/endpoint/openapi-v1/speech-to-text)
+· [Fish Audio text to speech](https://docs.fish.audio/api-reference/endpoint/openapi-v1/text-to-speech).
