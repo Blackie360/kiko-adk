@@ -3,36 +3,36 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>PiOps</title>
+<title>Alfred</title>
 <meta name="description" content="A local Google ADK assistant with text chat, explicit command approvals, and task history.">
-<meta name="theme-color" content="#f4f0e8">
+<meta name="theme-color" content="#f1f5fc">
 <link rel="icon" href="/static/favicon.ico?v=2" type="image/x-icon" sizes="16x16 32x32 48x48 64x64">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" sizes="any">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <meta property="og:type" content="website">
-<meta property="og:title" content="PiOps">
+<meta property="og:title" content="Alfred">
 <meta property="og:description" content="Your home lab. One conversation. Live voice, tasks, and devices.">
 <meta property="og:url" content="http://127.0.0.1:8766/">
 <meta property="og:image" content="http://127.0.0.1:8766/static/og-image.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="PiOps — Your home lab. One conversation.">
+<meta property="og:image:alt" content="Alfred — Your home lab. One conversation.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="PiOps">
+<meta name="twitter:title" content="Alfred">
 <meta name="twitter:description" content="Your home lab. One conversation.">
 <meta name="twitter:image" content="http://127.0.0.1:8766/static/og-image.png">
 <link rel="stylesheet" href="/static/fonts/fonts.css">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=kiko-arctic-1">
 <script src="/static/markdown.js" defer></script>
-<script src="/static/voice-control.js" defer></script>
+<script src="/static/kiko-voice.js?v=alfred-5" defer></script>
 <script src="/static/reply-voice.js" defer></script>
-<script src="/static/app.js" defer></script>
+<script src="/static/app.js?v=alfred-5" defer></script>
 </head>
 <body>
 
 <div id="login" class="overlay">
  <form id="loginForm" class="card">
-  <div class="brand"><span class="sigil" aria-hidden="true"></span>PiOps</div>
+  <div class="brand"><span class="sigil" aria-hidden="true"></span>Alfred</div>
   <p class="loginContext">Your home lab, within reach.</p>
   <h1>Mission control<br>with Google ADK.</h1>
   <p>Enter your access code to open the console.</p>
@@ -44,12 +44,12 @@
 
 <div id="shell" hidden>
  <aside id="rail">
-  <div class="brand"><span class="sigil" aria-hidden="true"></span>PiOps</div>
+  <div class="brand"><span class="sigil" aria-hidden="true"></span>Alfred</div>
   <button id="newChat">＋ New mission<kbd>⌘K</kbd></button>
   <div class="eyebrow">Mission log</div>
   <nav id="chats" aria-label="Conversations"></nav>
   <footer>
-   <div class="uplink"><span class="dot"></span>PiOps · Local demo</div>
+   <div class="uplink"><span class="dot"></span>Alfred · Local demo</div>
    <div class="railNav">
     <button id="devicesOpen" class="quiet">Devices</button>
     <button id="metricsOpen" class="quiet">Dashboard</button>
@@ -91,30 +91,30 @@
 
   <form id="composer">
    <div id="orb" class="orb" data-state="idle" aria-hidden="true"><i></i><i></i><i></i><b></b></div>
-   <textarea id="prompt" rows="1" placeholder="Ask PiOps to do something…" aria-label="Your request" required></textarea>
+   <textarea id="prompt" rows="1" placeholder="Ask Alfred to do something…" aria-label="Your request" required></textarea>
    <div class="composerFoot">
     <small id="hint">Commands run only after your approval.</small>
+    <button id="revokeChatRead" type="button" class="quiet" hidden>Turn off read-only approval</button>
     <button id="stop" type="button" class="danger" hidden>Stop task</button>
-    <button id="liveVoice" disabled title="Voice is unavailable in this demo" type="button" class="quiet">◉ Live conversation</button>
+    <button id="liveVoice" type="button" class="quiet">◉ Start voice</button>
     <button id="liveMute" type="button" class="quiet" hidden>Mute mic</button>
-    <button id="voiceStop" type="button" class="quiet" hidden>Stop voice</button>
     <button id="send">Send ↑</button>
    </div>
   </form>
   <label>Optional task workspace for bounded file diffs <input id="auditWorkspace" placeholder="/path/to/your/project" autocomplete="off"></label>
-  <div id="voiceConfirm" hidden role="status"><span>Do you want me to stop the task?</span> <button id="voiceConfirmYes" type="button">Yes, stop task</button> <button id="voiceConfirmNo" type="button">No, keep working</button></div>
   <div class="voiceOptions">
-   <label><input id="autoVoice" type="checkbox"> Read new replies aloud</label>
-   <label id="fishVoiceOption" hidden><input id="fishVoice" type="checkbox"> Use Fish Audio (sends new chat replies to Fish Audio)</label>
-   <span id="voiceStatus" role="status" aria-live="polite">Checking spoken reply support…</span>
+   <label for="liveMode">Voice mode</label>
+   <select id="liveMode"><option value="gemini">Gemini Live · Puck</option><option value="fish">Fish Audio · custom voice</option></select>
+   <button id="stopReadback" type="button" class="quiet" hidden>Stop readback</button>
+   <button id="voiceTaskReview" type="button" class="quiet" hidden>Review in text</button>
+   <button id="fishVoiceOpen" type="button" class="quiet">Configure Fish</button>
+   <span id="voiceStatus" role="status" aria-live="polite">Mic off. After starting voice, say “Alfred, start a task,” followed by your request.</span>
   </div>
-  <div id="micOption" class="voiceOptions" hidden>
-   <button id="micAsk" class="quiet" type="button" aria-pressed="false" aria-describedby="micPrivacy">🎙 Ask by voice</button>
-   <button id="micCancel" class="quiet" type="button" hidden>Cancel</button>
-   <small id="micPrivacy">Stop &amp; send uploads the clip to Fish Audio and automatically sends the transcript to chat.</small>
-   <span id="micNote" role="status" aria-live="polite"></span>
+  <div class="voiceOptions">
+   <label><input id="autoVoice" type="checkbox"> Read typed replies aloud</label>
+   <label id="fishVoiceOption" hidden><input id="fishVoice" type="checkbox"> Use Fish Audio for typed replies</label>
+   <span id="typedVoiceStatus" role="status" aria-live="polite"></span>
   </div>
-  <audio id="liveAudio" autoplay controls hidden></audio>
   <div id="liveTranscript" class="transcript" role="status" aria-live="polite"></div>
   <p id="error" class="error bottom" role="alert"></p>
  </main>
@@ -140,14 +140,25 @@
  </aside>
 </div>
 
+<dialog id="fishVoiceDialog" aria-labelledby="fishVoiceTitle">
+ <form id="fishVoiceForm">
+  <h2 id="fishVoiceTitle">Fish Audio voice</h2>
+  <p>Audio is sent to Fish Audio for transcription. Gemini writes the reply and Fish Audio speaks it. The API key stays on the Pi. If Fish is managed by the private .env, edit credentials on the Pi instead.</p>
+  <label>Fish Audio API key<input id="fishKey" type="password" autocomplete="off" placeholder="Leave blank to reuse a saved key"></label>
+  <label>Fish Audio voice ID<input id="fishVoiceId" type="text" maxlength="120" autocomplete="off" required></label>
+  <p id="fishVoiceError" class="error" role="alert"></p>
+  <div class="actions"><button id="fishVoiceClose" type="button" class="quiet">Cancel</button><button>Save voice</button></div>
+ </form>
+</dialog>
+
 <dialog id="settings" aria-labelledby="settingsTitle">
  <form id="settingsForm">
   <div class="eyebrow">Connection</div>
   <h2 id="settingsTitle">Connect Google Gemini</h2>
   <p>Your API key is saved privately on this computer. Chats and approved tool results are sent to Google Gemini to carry out your requests. API usage is billed to your Google Gemini account.</p>
-  <p><button id="gmailOpen" type="button" class="quiet">Connect or browse Gmail</button></p>
   <label>Google Gemini API key<input id="apiKey" type="password" placeholder="AIza…" autocomplete="off" required></label>
-  <label>Model<input id="model" value="gpt-6.1-sol" required></label>
+  <label>Model<input id="model" value="gemini-3.5-flash-lite" required></label>
+  <p><button id="gmailOpen" type="button" class="quiet">Connect or browse Gmail</button></p>
   <p id="settingsError" class="error"></p>
   <div class="actions"><button id="settingsClose" type="button" class="quiet">Cancel</button><button id="saveSettings">Verify &amp; save</button></div>
  </form>
@@ -183,7 +194,7 @@
  <p id="gmailStatus" role="status" aria-live="polite"></p>
  <div id="gmailSetup" hidden>
   <p>Run the one-time Google sign-in on your laptop, install the private grant file on the Pi, then check the connection here.</p>
-  <p><a href="https://github.com/Blackie360/kiko-adk#connect-gmail-read-only" target="_blank" rel="noopener noreferrer">PiOps setup steps</a></p>
+  <p><a href="https://github.com/Blackie360/kiko-adk#connect-gmail-read-only" target="_blank" rel="noopener noreferrer">Alfred setup steps</a></p>
  </div>
  <form id="gmailSearch" hidden>
   <label for="gmailQuery">Search Gmail</label>
@@ -208,7 +219,6 @@
  </div>
 </dialog>
 <script src="/static/gmail.js" defer></script>
-<script src="/static/microphone.js" defer></script>
 
 </body>
 </html>

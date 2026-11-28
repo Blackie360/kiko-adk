@@ -69,7 +69,7 @@
  dialog.addEventListener('close', clear);
 
  byId('gmailDisconnect').onclick = () => {
-  if (!confirm('Remove the Gmail connection from this PiOps installation?')) return;
+  if (!confirm('Remove the Gmail connection from this Alfred installation?')) return;
   operation('Removing connection…', () => api('gmail/disconnect', {}), () => {
    clear();
    setup.hidden = false;
