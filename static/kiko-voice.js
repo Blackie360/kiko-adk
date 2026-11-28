@@ -245,5 +245,5 @@ window.bindKikoVoice=({$,api,setOrb,isWorking,startTask})=>{
  };
  window.addEventListener('pagehide',()=>{clearReadback();stop();});
  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearReadback();if(session)stop('Voice paused when you switched away. Microphone off.');}});
- return {stop,submitted,observe,clearReadback,get active(){return Boolean(session);}};
+ return {stop,submitted,observe,clearReadback,get hasDraft(){return Boolean(draft);},get active(){return Boolean(session);}};
 };

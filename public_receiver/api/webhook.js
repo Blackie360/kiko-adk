@@ -6,7 +6,7 @@ export function POST() {
   return Response.json({
     accepted: false,
     error: 'provider_verification_not_configured',
-    message: 'Kiko is not accepting provider messages yet.'
+    message: 'PiOps is not accepting provider messages yet.'
   }, { status: 401, headers });
 }
 

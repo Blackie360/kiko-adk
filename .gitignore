@@ -23,3 +23,6 @@ test*
 **/test*/
 **/*.test.*
 .DS_Store
+gmail-auth*.json
+gmail-oauth*.json
+client_secret*.json

@@ -72,13 +72,13 @@ async function refresh(){
   row.append(b,del);$('chats').append(row);
  }
  if(!current&&state.chats.length)current=state.chats[0].id;
- if(!primed){primed=true;pollMetrics();refreshDevices();}
+ if(!primed){primed=true;pollMetrics();refreshDevices();refreshTypedFishStatus();}
  $('send').disabled=state.active_sessions.some(s=>s.channel==='dashboard'||s.chat===current)||!state.configured;
  await render();
 }
 function switchChat(id){
  if(id===current){closeRail();return;}
- kikoVoice?.clearReadback();current=id;last='';closeRail();
+ kikoVoice?.clearReadback();typedReplies?.clear();current=id;last='';closeRail();
  const go=()=>refresh().catch(error);
  if(document.startViewTransition&&!reducedMotion())document.startViewTransition(go);else go();
 }
@@ -99,6 +99,7 @@ async function render(){
  if(cid!==current)return;
  showChatReadApproval(d.read_approved);
  kikoVoice?.observe(cid,d.runs);
+ if(!kikoVoice?.active)typedReplies?.observe(cid,d.runs);
  const signature=JSON.stringify(d);if(signature===last)return;last=signature;
  const feed=$('feed');const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<100;
  $('messages').replaceChildren();
@@ -175,7 +176,7 @@ function setStatus(r){
 
 /* ---------- controls ---------- */
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{await api('login',{password:$('password').value});$('password').value='';await refresh();}catch(err){$('loginError').textContent=err.message;}};
-async function newChat(){kikoVoice?.clearReadback();try{current=(await api('chats',{})).id;last='';await refresh();closeRail();$('prompt').focus();}catch(e){error(e);}}
+async function newChat(){kikoVoice?.clearReadback();typedReplies?.clear();try{current=(await api('chats',{})).id;last='';await refresh();closeRail();$('prompt').focus();}catch(e){error(e);}}
 $('newChat').onclick=newChat;
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('shell').hidden){e.preventDefault();newChat();}});
 function openSettings(){closeRail();$('settingsError').textContent='';$('settings').showModal();}
@@ -188,16 +189,17 @@ $('settingsForm').onsubmit=async e=>{
 };
 $('composer').onsubmit=async e=>{
  e.preventDefault();$('error').textContent='';
- try{if(!current)current=(await api('chats',{})).id;const cid=current;const task=await api('chats/'+cid+'/send',{text:$('prompt').value,audit_workspace:$('auditWorkspace').value.trim()||null});kikoVoice?.submitted(task.run,cid);$('prompt').value='';autosize();last='';await refresh();}
+ try{if(!current)current=(await api('chats',{})).id;const cid=current;const typed=!kikoVoice?.hasDraft&&!kikoVoice?.active;
+  const task=await api('chats/'+cid+'/send',{text:$('prompt').value,audit_workspace:$('auditWorkspace').value.trim()||null,fish_audio:typed&&typedReplies.wantsCloud});kikoVoice?.submitted(task.run,cid);
+  if(typed&&cid===current)typedReplies.expect(cid,task.run,task.fish_ticket);$('prompt').value='';autosize();last='';await refresh();}
  catch(err){error(err);}
 };
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}};
 function autosize(){const t=$('prompt');t.style.height='auto';t.style.height=Math.min(220,t.scrollHeight)+'px';}
 $('prompt').oninput=autosize;
 $('stop').onclick=async()=>{if(run){try{await api('runs/'+run.id+'/stop',{});last='';await refresh();}catch(e){error(e);}}};
-$('logout').onclick=async()=>{kikoVoice.clearReadback();kikoVoice.stop();await api('logout',{});$('login').hidden=false;$('shell').hidden=true;current=null;primed=false;closeRail();};
+$('logout').onclick=async()=>{typedReplies.clear();kikoVoice.clearReadback();kikoVoice.stop();await api('logout',{});$('login').hidden=false;$('shell').hidden=true;current=null;primed=false;closeRail();};
 document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{kikoVoice?.clearReadback();$('prompt').value=b.dataset.prompt;autosize();$('prompt').focus();});
-refresh().catch(()=>{});
 setInterval(async()=>{if(polling||$('shell').hidden)return;polling=true;try{await refresh();}catch(e){error(e);}finally{polling=false;}},2000);
 
 /* mobile rail drawer */
@@ -206,6 +208,13 @@ $('railToggle').onclick=()=>{const open=!$('shell').classList.contains('railOpen
 $('railScrim').onclick=closeRail;
 
 let kikoVoice=null;
+async function refreshTypedFishStatus(){
+ try{const data=await api('voice/fish/status');typedReplies.cloudAvailable=!!data.configured;}catch{typedReplies.cloudAvailable=false;}
+ $('fishVoiceOption').hidden=!typedReplies.cloudAvailable;
+ $('fishVoice').checked=typedReplies.cloudConsent;
+ $('autoVoice').disabled=!typedReplies.supported&&!typedReplies.cloudAvailable;
+}
+
 function setOrb(s){$('orb').dataset.state=s;}
 /* ---------- model picker ---------- */
 let switchingModel=false,modelCatalog='';
@@ -359,3 +368,33 @@ async function startSpokenTask(utterance,signal){
  last='';return {rid:data.run,cid};
 }
 kikoVoice=window.bindKikoVoice({$,api,setOrb,isWorking:()=>Boolean(run),startTask:startSpokenTask});
+
+async function playFish(run,ticket,signal,onStart){
+ const r=await fetch('/api/voice/fish/'+encodeURIComponent(run),{method:'POST',signal,
+  headers:{'X-Kiko-Agent':'1','Content-Type':'application/json'},body:JSON.stringify({ticket})});
+ if(!r.ok)throw Error('Fish Audio could not read this reply.');
+ const blob=await r.blob();
+ if(signal.aborted)throw Error('Speech stopped.');
+ const url=URL.createObjectURL(blob),audio=new Audio(url);
+ try{
+  await new Promise((resolve,reject)=>{
+   signal.addEventListener('abort',()=>reject(Error('Speech stopped.')),{once:true});
+   audio.onended=resolve;audio.onerror=()=>reject(Error('Fish Audio playback failed.'));
+   audio.onplaying=onStart;
+   audio.play().catch(reject);
+  });
+ }finally{audio.pause();URL.revokeObjectURL(url);}
+}
+
+const typedReplies=new ReplyVoice({
+ cloud:playFish,synthesis:window.speechSynthesis,Utterance:window.SpeechSynthesisUtterance,
+ storage:window.localStorage,status:text=>$('typedVoiceStatus').textContent=text,speaking:()=>{}
+});
+try{typedReplies.enabled=localStorage.getItem('piops.spokenReplies')==='on';}catch{typedReplies.enabled=false;}
+$('autoVoice').checked=typedReplies.enabled;
+$('autoVoice').onchange=()=>typedReplies.setEnabled($('autoVoice').checked);
+$('fishVoice').onchange=()=>{typedReplies.setCloud($('fishVoice').checked);if($('fishVoice').checked){typedReplies.setEnabled(true);$('autoVoice').checked=true;}};
+$('liveVoice').addEventListener('click',()=>typedReplies.clear());
+document.addEventListener('visibilitychange',()=>{if(document.hidden)typedReplies.clear();});
+
+refresh().catch(()=>{});

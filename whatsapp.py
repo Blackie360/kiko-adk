@@ -313,7 +313,7 @@ class WhatsAppAdapter:
             await self.deliver(cfg, mid, sender, 'session',
                 'New conversation. The exit word is EXIT: send it alone to stop this conversation and clear its approval. '
                 'Your first command approval permits ordinary commands in this conversation. Sudo commands always need separate approval. '
-                'Approval also clears when Kiko restarts.')
+                'Approval also clears when PiOps restarts.')
         if self.current_chat(cfg,sender) != cid:
             self.status(cfg.instance,mid,'exited')
             return {'status':'ignored'}
@@ -406,7 +406,7 @@ class WhatsAppAdapter:
                 +(' Sudo always needs separate approval.' if sudo else ' Approval covers ordinary commands until EXIT or restart; sudo still needs separate approval.')
                 +'\nOptional code form: APPROVE '+token+' or DENY '+token+'.')
         # Never authorize a command from a truncated preview.
-        if len('Kiko: '+text) > self.MAX_REPLY:
+        if len('PiOps: '+text) > self.MAX_REPLY:
             self.pending_commands.pop(token,None)
             await self.deliver(cfg,origin['message'],origin['sender'],'command-'+aid,
                                'Command proposal is too long to approve here. It was declined; request a shorter command.')
@@ -559,9 +559,9 @@ class WhatsAppAdapter:
             if current != cfg or sender not in current.owners:
                 status = 'blocked'
                 return
-            text = 'Kiko: '+re.sub(r'^(?:Kiko:\s*)+', '', text, flags=re.IGNORECASE)
+            text = 'PiOps: '+re.sub(r'^(?:(?:PiOps|Kiko):\s*)+', '', text, flags=re.IGNORECASE)
             if len(text) > self.MAX_REPLY:
-                text = 'Kiko: This reply is too long for WhatsApp. Please open the private dashboard for the full details.'
+                text = 'PiOps: This reply is too long for WhatsApp. Please open the private dashboard for the full details.'
             await asyncio.wait_for(self.reply(sender, text, cfg), 20)
             status = 'sent'
         except asyncio.CancelledError:

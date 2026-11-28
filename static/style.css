@@ -209,3 +209,10 @@ dialog::backdrop{background:#15254155;backdrop-filter:blur(5px)}dialog p{font-si
 .body th{background:var(--panel2)}
 .body details{border:1px solid var(--line);border-radius:10px;padding:12px;margin:12px 0}
 .body summary{cursor:pointer;font-weight:500;min-height:32px}
+
+#gmailDialog{width:min(680px,calc(100vw - 2rem));max-height:calc(100dvh - 2rem);overflow:auto}
+#gmailQuery,#gmailGenerated{width:100%}
+#gmailText{max-height:17rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+#gmailResults li{margin-block:.35rem}
+#gmailResults button{text-align:left;white-space:normal;overflow-wrap:anywhere}
+#micOption[hidden],#fishVoiceOption[hidden],#gmailSearch[hidden],#gmailGenerated[hidden]{display:none}

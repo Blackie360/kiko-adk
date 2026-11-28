@@ -35,9 +35,53 @@ The repository excludes virtual environments, runtime data, settings, login toke
 ## Voice
 
 - **Gemini Live** uses `gemini-3.8-live` with Puck for spoken English conversation. Tap **Start voice** to activate the microphone. Fixed local voice checks cover uptime, disk space and USB devices.
+- **Read typed replies aloud** is optional and uses an installed English browser voice, or Fish Audio with separate opt-in.
 - **Fish Audio** is an optional turn-based mode. It sends captured turns to Fish for transcription and speaks replies in the configured Fish voice. Configure it locally before enabling it.
 - Say **“Alfred, start a task”** followed by a request to submit a task hands-free after the microphone is enabled. Alfred speaks the result while the voice session remains open. Voice-started shell commands require an on-screen decision; speech is never an approval.
 - The old single-turn demo voice endpoints remain unsupported. The browser uses the newer Live and Fish routes instead.
+
+## Connect Gmail (read-only)
+
+Alfred can search and read your mailbox from Settings → Connect or browse Gmail.
+If you explicitly click **Summarize** or **Draft reply**, it sends only the selected
+email's bounded plain-text excerpt and headers to your configured Google Gemini
+model. Avoid using a free Gemini project for sensitive email because Google
+may use free-tier content to improve its products. The output stays in the Gmail
+panel so you can review and copy it. Alfred
+does not send, create Gmail drafts, modify mailbox state, download attachments,
+or give the chat agent, WhatsApp, or voice workflow access to the inbox.
+
+1. Use a dedicated Google Cloud project. Enable Gmail API and configure the
+   OAuth consent screen. For an External app in Testing, add your account as a
+   test user. Create a **Desktop app** OAuth client and download the client JSON.
+   See [Google's Python quickstart](https://developers.google.com/workspace/gmail/api/quickstart/python).
+2. On your laptop, from this checkout, install the locked dependencies and run
+   the one-time sign-in. The callback listens only on the laptop's loopback
+   interface; do not expose it to the network.
+
+   ```sh
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -r requirements.lock
+   .venv/bin/python connect_gmail.py /path/to/client_secret.json "$HOME/gmail-auth.json"
+   ```
+
+3. Sign in to the intended Gmail account and grant read-only access. Transfer the
+   resulting file to the Pi using a private channel such as SCP, then place it
+   at `$KIKO_AGENT_DATA/gmail-auth.json` (by default `data/gmail-auth.json` for a
+   local checkout, or `/home/blackie/kiko-data/gmail-auth.json` with the supplied
+   service). It must be owned by the account running Alfred and have mode `600`.
+   Replace the previous file atomically when reconnecting. Never commit or
+   share the OAuth client JSON or grant file. Keep the app account and its
+   dashboard private: anybody with access to the authenticated dashboard can
+   browse the connected mailbox.
+4. Open **Settings → Connect or browse Gmail → Check connection**, confirm the
+   account, then search e.g. `is:unread subject:credits`. Without Gemini configured,
+   search and reading still work.
+5. **Disconnect here** removes the stored grant from Alfred. To revoke it at
+   Google as well, remove the dedicated OAuth app from
+   [Google Account connections](https://myaccount.google.com/connections).
+   External OAuth apps in Testing receive refresh tokens that expire after seven
+   days; repeat the one-time setup and replace the expired grant when needed.
 
 ## Deliberate gaps
 
