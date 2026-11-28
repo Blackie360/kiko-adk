@@ -2,7 +2,7 @@
 import asyncio
 from google import genai
 from google.genai import types
-from kiko_voice_tasks import TASKS, run_voice_check
+from alfred.voice.checks import TASKS, run_voice_check
 
 LIVE_MODEL = 'gemini-3.8-live'
 LIVE_VOICE = 'Puck'

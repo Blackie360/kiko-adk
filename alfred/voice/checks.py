@@ -45,7 +45,7 @@ def run_voice_check(name, args=None):
             days, remainder = divmod(seconds, 86400)
             hours, remainder = divmod(remainder, 3600)
             return {'days': days, 'hours': hours, 'minutes': remainder//60}
-        return {'free_gib': round(shutil.disk_usage(Path(__file__).resolve().parent).free / 1024**3, 1)}
+        return {'free_gib': round(shutil.disk_usage(Path(__file__).resolve().parents[2]).free / 1024**3, 1)}
     except (OSError, ValueError, IndexError):
         return {'error': 'That read-only check is unavailable on this host.'}
 

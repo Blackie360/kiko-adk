@@ -3,22 +3,22 @@ os.environ["OTEL_SDK_DISABLED"]="true"
 import re
 import base64, binascii
 import contextvars
-from command_audit import Audit, sanitize, snapshot as audit_snapshot, compare as audit_compare
+from alfred.agent.command_audit import Audit, sanitize, snapshot as audit_snapshot, compare as audit_compare
 import shlex
 import stat
 from dotenv import dotenv_values
-import fish_voice
-from gmail_inbox import GmailError, GmailInbox, TOKEN_NAME, load_grant
+import alfred.voice.legacy_fish as fish_voice
+from alfred.integrations.gmail.inbox import GmailError, GmailInbox, TOKEN_NAME, load_grant
 import httpx
 import asyncio, contextlib, hashlib, hmac, json, os, secrets, signal, sqlite3, time, uuid
-from whatsapp import WhatsAppAdapter, AdapterError, load_config
+from alfred.integrations.whatsapp.adapter import WhatsAppAdapter, AdapterError, load_config
 from pathlib import Path
 from dataclasses import dataclass, field
 from fastapi import FastAPI, Request, HTTPException, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
-from adk_runtime import Agent, Runner, RunContextWrapper, function_tool, GeminiModel, ModelSettings, GeminiClient
+from alfred.agent.adk_runtime import Agent, Runner, RunContextWrapper, function_tool, GeminiModel, ModelSettings, GeminiClient
 from openai import APIStatusError, APIConnectionError, APITimeoutError
 
 BASE = Path(__file__).resolve().parent
@@ -436,7 +436,7 @@ async def shell(command, cwd, rid, timeout=120, worker_id=None, *, argv=None, gu
     # reads also wait so they cannot observe a change halfway through a command.
     ctx=Context(rid,worker_id)
     if command_lock.locked(): emit(ctx,'info',text='Waiting for the current command to finish…')
-    from task_registry import command_summary
+    from alfred.agent.task_registry import command_summary
     ticket=uuid.uuid4().hex
     queued_commands[ticket]={'run':rid,'summary':command_summary(command,private_values())}
     try:
@@ -774,7 +774,7 @@ async def submit_task(cid: str, body: Message, *, channel: str='dashboard', voic
     if not row:raise HTTPException(404)
     workspace=None
     if body.audit_workspace:
-        from whatsapp_media import sensitive
+        from alfred.integrations.whatsapp.media import sensitive
         candidate=Path(body.audit_workspace)
         if (not candidate.is_absolute() or not candidate.is_dir() or str(candidate.resolve())!=str(candidate)
                 or sensitive(candidate,(str(DATA.resolve()),)) or len(candidate.parts)<4):
@@ -884,8 +884,8 @@ async def run_agent(cid,rid,text,history):
     try:
         event(rid,'info',text='Coordinator is planning your request…')
         client=GeminiClient(api_key=cfg['key'],timeout=90,max_retries=0)
-        from conversation_context import bounded_history, summary_deadline_seconds
-        from context_budget import complete_history
+        from alfred.agent.conversation_context import bounded_history, summary_deadline_seconds
+        from alfred.agent.context_budget import complete_history
         context_policy=None
         try:
             if context_policy:
@@ -893,7 +893,7 @@ async def run_agent(cid,rid,text,history):
             else:
                 history=await asyncio.wait_for(bounded_history(original_history,client,cfg['model'],private_values()),summary_deadline_seconds())
         except asyncio.TimeoutError:
-            from conversation_context import HistoryUnavailable
+            from alfred.agent.conversation_context import HistoryUnavailable
             raise HistoryUnavailable(category='deadline') from None
         history=history+[{'role':'user','content':sanitize(text,private_values())}]
         runtime=Runtime(client,cfg['model']);runtimes[rid]=runtime
@@ -932,8 +932,8 @@ async def run_agent(cid,rid,text,history):
         event(rid,'info',text='Task stopped. Commands already completed are not undone.');run_status(rid,'cancelled')
     except Exception as exc:
         # Do not return raw exception strings which could contain request details.
-        from conversation_context import HistoryUnavailable, SUMMARY_BYTES
-        from context_budget import ContextBudgetError
+        from alfred.agent.conversation_context import HistoryUnavailable, SUMMARY_BYTES
+        from alfred.agent.context_budget import ContextBudgetError
         if isinstance(exc,HistoryUnavailable):
             event(rid,'history_summary',category=exc.category,http_status=exc.http_status,
                   **({'summary_bytes':exc.summary_bytes,'limit_bytes':SUMMARY_BYTES} if exc.summary_bytes is not None else {}))
@@ -1006,10 +1006,10 @@ async def speak(mid: int):
 async def speak_approval(aid: str):
     raise HTTPException(501,'Voice is not implemented in the ADK demo. Use text chat.')
 
-from kiko_live_voice import bridge_gemini, VOICE_INSTRUCTION, LIVE_MODEL
-from kiko_task_readback import gemini_task_speak, spoken_excerpt
-from kiko_voice_tasks import spoken_task_request, voice_check_for, run_voice_check, describe_check
-from kiko_fish_voice import FishVoiceError, FISH_AUDIO_LIMIT, fish_speak, fish_transcribe
+from alfred.voice.gemini_live import bridge_gemini, VOICE_INSTRUCTION, LIVE_MODEL
+from alfred.voice.readback import gemini_task_speak, spoken_excerpt
+from alfred.voice.checks import spoken_task_request, voice_check_for, run_voice_check, describe_check
+from alfred.voice.fish import FishVoiceError, FISH_AUDIO_LIMIT, fish_speak, fish_transcribe
 
 live_voice_lock = asyncio.Lock()
 fish_config_path = DATA / 'fish-voice.json'
@@ -1257,7 +1257,7 @@ async def whatsapp_reply(recipient, text, config):
             raise RuntimeError('Reply delivery unconfirmed')
 
 async def whatsapp_summary(rid, source):
-    from whatsapp_summary import INSTRUCTIONS as SUMMARY_INSTRUCTIONS, validated_summary
+    from alfred.integrations.whatsapp.summary import INSTRUCTIONS as SUMMARY_INSTRUCTIONS, validated_summary
     source=sanitize(source,private_values())
     if len(source)>100000: return None  # Never silently omit the tail of a result.
     cfg=settings()
@@ -1283,18 +1283,18 @@ async def whatsapp_decide(rid, aid, approved):
 
 @app.get('/api/tasks')
 async def task_list():
-    from task_registry import active_tasks
+    from alfred.agent.task_registry import active_tasks
     return {'tasks': active_tasks(DB, secrets=private_values())}
 
 
 def whatsapp_task_status(cfg, sender, *, commands=False):
-    from task_registry import active_tasks, status_text
+    from alfred.agent.task_registry import active_tasks, status_text
     if load_config() != cfg or sender not in cfg.owners:
         raise AdapterError(403, 'Task status unavailable')
     tasks=active_tasks(DB, secrets=private_values(), instance=cfg.instance,
                        sender=sender, owners=cfg.owners)
     if commands:
-        from task_registry import active_commands, command_status_text
+        from alfred.agent.task_registry import active_commands, command_status_text
         commands=active_commands(DB,tasks,pending_command_details,gates,queued_commands,private_values())
         return command_status_text(commands,dashboard_visible=len(cfg.owners)==1)
     return status_text(tasks, dashboard_visible=len(cfg.owners)==1)

@@ -164,7 +164,7 @@ class WhatsAppAdapter:
             return await self.confirm_revision(cfg,mid,sender,digest,text)
         if re.match(r'(?i)^(approve|deny)(?:\s|$)', text.strip()):
             return await self.command_decision(cfg, mid, sender, text, digest, data.get('sent_at'))
-        from task_registry import is_status_query, is_command_query
+        from alfred.agent.task_registry import is_status_query, is_command_query
         if self.task_status is not None and (is_status_query(text) or is_command_query(text)):
             # Authenticated, deduplicated, before busy/batch/cooldown admission.
             answer = (self.task_status(cfg, sender, commands=True) if is_command_query(text)
@@ -485,7 +485,7 @@ class WhatsAppAdapter:
         return dict(row)
 
     async def send_media(self, rid, file_path, media_type, caption, protected=(), secrets=()):
-        from whatsapp_media import snapshot, transmit, SECRET_CONTENT, MediaRejected, safe_transport_diagnostic
+        from alfred.integrations.whatsapp.media import snapshot, transmit, SECRET_CONTENT, MediaRejected, safe_transport_diagnostic
         try:
             cfg = self.config()
             origin = self.media_origin(rid, cfg)

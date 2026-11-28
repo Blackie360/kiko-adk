@@ -5,8 +5,7 @@ import asyncio
 import httpx
 from fastapi import HTTPException, Request
 
-import fish_voice
-
+import alfred.voice.legacy_fish as fish_voice
 ASR_URL = "https://api.fish.audio/v1/asr"
 MAX_AUDIO = 1024 * 1024
 FORMATS = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg"}

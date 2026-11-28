@@ -1,5 +1,5 @@
 """Read-only views of the existing server-owned run/channel registry."""
-from command_audit import sanitize
+from alfred.agent.command_audit import sanitize
 
 ACTIVE = ('running', 'waiting', 'cancelling')
 STATUS_QUERIES = frozenset({'status', '/status', 'tasks', '/tasks', 'task status',

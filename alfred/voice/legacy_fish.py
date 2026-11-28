@@ -9,7 +9,7 @@ import time
 import httpx
 from fastapi import HTTPException
 
-from command_audit import sanitize
+from alfred.agent.command_audit import sanitize
 
 ENDPOINT = 'https://api.fish.audio/v1/tts'
 TERMINAL = frozenset(('complete', 'partial', 'failed', 'cancelled', 'interrupted'))

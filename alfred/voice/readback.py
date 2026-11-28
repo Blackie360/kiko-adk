@@ -4,7 +4,7 @@ import io
 import re
 import wave
 from google import genai
-from kiko_live_voice import LIVE_VOICE
+from alfred.voice.gemini_live import LIVE_VOICE
 
 def spoken_excerpt(text):
     text = re.sub(r'```[\s\S]*?(?:```|$)', ' ', text)

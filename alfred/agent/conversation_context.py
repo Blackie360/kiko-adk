@@ -4,7 +4,7 @@ import os
 from openai import APIStatusError, APITimeoutError, APIConnectionError
 from google.genai.errors import APIError
 import httpx
-from command_audit import sanitize
+from alfred.agent.command_audit import sanitize
 HISTORY_BYTES=12000
 SUMMARY_INPUT_BYTES=64000
 SUMMARY_BYTES=6000

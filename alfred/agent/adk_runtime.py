@@ -140,7 +140,7 @@ class Runner:
         async def budget(callback_context, llm_request):
             nonlocal budget_error
             if len(llm_request.model_dump_json(exclude_none=True).encode())>196608:
-                from context_budget import ContextBudgetError
+                from alfred.agent.context_budget import ContextBudgetError
                 budget_error=ContextBudgetError()
                 raise budget_error
         adk_agent=LlmAgent(name='kiko',model=agent.model,instruction=instruction,

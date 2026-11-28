@@ -2,6 +2,25 @@
 
 Alfred (formerly Kiko) is an isolated, Piko-inspired local assistant, migrated from the FastAPI/SQLite app in `pi-command-center`. Its coordinator and two restricted research workers run through **Google ADK Python 2.13.0** (`LlmAgent`, `Runner`, `InMemorySessionService`, native function-call events). The Google Gemini connector is used; this project does not provide an OpenAI/LiteLLM connector.
 
+## Repository layout
+
+```text
+app.py                         FastAPI entry point (unchanged)
+alfred/
+  agent/                       ADK runtime, task state, context, command audit
+  voice/                       Gemini Live, Fish Audio, readback, Pi voice checks
+  integrations/
+    gmail/                     Read-only Gmail and OAuth setup
+    whatsapp/                  WhatsApp adapter, media, task summaries
+static/                        Dashboard, scripts, styles, fonts and icons
+deploy/                        Pi service definitions and configuration examples
+public_receiver/               Standalone webhook receiver
+docs/                          Architecture and deployment notes
+connect_gmail.py               Backward-compatible Gmail setup command
+```
+
+See [the application layout](docs/architecture.md) for ownership and deployment notes.
+
 ## Run locally
 
 Requires Python 3.11+. Use a fresh environment; do not reuse Piko's environment or settings.
