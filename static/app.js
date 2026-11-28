@@ -8,7 +8,7 @@ let current=null,state=null,run=null,last='',polling=false,primed=false;
 async function api(path,body,method){
  let r;
  try{r=await fetch('/api/'+path,{method:method||(body===undefined?'GET':'POST'),headers:{'Content-Type':'application/json','X-Kiko-Agent':'1'},body:body===undefined?undefined:JSON.stringify(body)});}
- catch{throw Error('Connection to Kiko was interrupted. Check the local server and try again.');}
+ catch{throw Error('Connection to Alfred was interrupted. Check the local server and try again.');}
  const d=await r.json();
  if(!r.ok){if(r.status===401){$('login').hidden=false;$('shell').hidden=true;primed=false;}throw Error(d.detail||'Request failed');}
  return d;
@@ -58,7 +58,7 @@ function holdButton(label,onConfirm){
 async function refresh(){
  state=await api('state');updateModels();
  $('welcomePolicy').textContent=state.auto_commands?'Give me a task. I’ll carry it out and show what I did.':'Ask a question or give me a task. You review commands before they run.';
- $('hint').textContent=state.auto_commands?'Ordinary commands run automatically · Sudo needs approval.':state.auto_sudo?'Commands need approval, including sudo.':'Commands run only after your approval.';
+
  $('login').hidden=true;$('shell').hidden=false;$('setupBanner').hidden=state.configured;
  if(!$('settings').open)$('model').value=state.model;
  $('chats').replaceChildren();
@@ -78,19 +78,33 @@ async function refresh(){
 }
 function switchChat(id){
  if(id===current){closeRail();return;}
- current=id;last='';closeRail();
+ kikoVoice?.clearReadback();current=id;last='';closeRail();
  const go=()=>refresh().catch(error);
  if(document.startViewTransition&&!reducedMotion())document.startViewTransition(go);else go();
 }
+function showChatReadApproval(allowed){
+ $('revokeChatRead').hidden=!allowed;
+ $('hint').textContent=allowed?'Read-only Pi checks pre-approved in this chat. All other commands still need approval.':
+  state.auto_commands?'Ordinary commands run automatically · Sudo needs approval.':'Commands run only after your approval.';
+}
+$('revokeChatRead').onclick=async()=>{
+ if(!current)return;
+ try{await api('chats/'+encodeURIComponent(current)+'/read-approval',undefined,'DELETE');last='';await render();}
+ catch(e){error(e);}
+};
 async function render(){
- if(!current){$('messages').replaceChildren();$('activity').replaceChildren();$('welcome').hidden=false;setStatus(null);return;}
- const d=await api('chats/'+current);
+ if(!current){showChatReadApproval(false);$('messages').replaceChildren();$('activity').replaceChildren();$('welcome').hidden=false;setStatus(null);return;}
+ const cid=current;
+ const d=await api('chats/'+cid);
+ if(cid!==current)return;
+ showChatReadApproval(d.read_approved);
+ kikoVoice?.observe(cid,d.runs);
  const signature=JSON.stringify(d);if(signature===last)return;last=signature;
  const feed=$('feed');const atBottom=feed.scrollHeight-feed.scrollTop-feed.clientHeight<100;
  $('messages').replaceChildren();
  for(const m of d.messages){
   const el=node('div',undefined,'message '+m.role);
-  el.append(node('span',m.role==='user'?'You':'Kiko','role'));
+  el.append(node('span',m.role==='user'?'You':'Alfred','role'));
   if(m.role==='assistant'){el.append(rich(m.text));}
   else el.append(node('div',m.text,'text'));
   $('messages').append(el);
@@ -129,10 +143,14 @@ async function render(){
     if(decisions.has(e.approval_id)){const ok=decisions.get(e.approval_id);el.append(node('p',ok?'Approved · launched':'Declined','verdict '+(ok?'yes':'no')));}
     else if(['running','waiting'].includes(r.status)){
      const actions=node('div',undefined,'actions');
-     const decide=async approved=>{await api('approvals/'+e.approval_id,{approved});last='';await render();};
+     const decide=async (approved,approve_chat_reads=false)=>{await api('approvals/'+e.approval_id,{approved,approve_chat_reads});last='';await render();};
      const no=node('button','Decline','quiet');no.type='button';no.onclick=async()=>{no.disabled=true;try{await decide(false);}catch(err){error(err);no.disabled=false;}};
 
      actions.append(no,holdButton('Hold to approve & run',()=>decide(true)));
+     if(e.can_approve_chat_reads){
+      actions.append(holdButton('Approve & allow read-only checks',()=>decide(true,true)));
+      el.append(node('small','Optional: allow only fixed Pi checks (uptime, storage, memory, USB and service status) in this text chat for one hour.'));
+     }
      el.append(actions);
     }else el.append(node('p','No longer pending','verdict'));
    }else if(e.kind==='sources'){
@@ -146,18 +164,18 @@ async function render(){
   if(r.events.length||workers.length){box.append(node('small','Task '+r.status));$('activity').append(box);}
  }
  if(atBottom)feed.scrollTop=feed.scrollHeight;
- maybeReadReply(d);
+
 }
 function setStatus(r){
  const s=$('status');
  s.textContent=r?(r.status==='waiting'?'Needs approval':r.status==='cancelling'?'Stopping…':'Working'):'Ready';
  s.dataset.state=r?r.status:'ready';
- if(!livePeer)setOrb(orbVoice||(r?'working':'idle'));
+ if(!kikoVoice?.active)setOrb(r?'working':'idle');
 }
 
 /* ---------- controls ---------- */
 $('loginForm').onsubmit=async e=>{e.preventDefault();try{await api('login',{password:$('password').value});$('password').value='';await refresh();}catch(err){$('loginError').textContent=err.message;}};
-async function newChat(){try{current=(await api('chats',{})).id;last='';await refresh();closeRail();$('prompt').focus();}catch(e){error(e);}}
+async function newChat(){kikoVoice?.clearReadback();try{current=(await api('chats',{})).id;last='';await refresh();closeRail();$('prompt').focus();}catch(e){error(e);}}
 $('newChat').onclick=newChat;
 document.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'&&!$('shell').hidden){e.preventDefault();newChat();}});
 function openSettings(){closeRail();$('settingsError').textContent='';$('settings').showModal();}
@@ -170,15 +188,15 @@ $('settingsForm').onsubmit=async e=>{
 };
 $('composer').onsubmit=async e=>{
  e.preventDefault();$('error').textContent='';
- try{if(!current)current=(await api('chats',{})).id;await api('chats/'+current+'/send',{text:$('prompt').value,audit_workspace:$('auditWorkspace').value.trim()||null});$('prompt').value='';autosize();last='';await refresh();}
+ try{if(!current)current=(await api('chats',{})).id;const cid=current;const task=await api('chats/'+cid+'/send',{text:$('prompt').value,audit_workspace:$('auditWorkspace').value.trim()||null});kikoVoice?.submitted(task.run,cid);$('prompt').value='';autosize();last='';await refresh();}
  catch(err){error(err);}
 };
 $('prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();if(!$('send').disabled)$('composer').requestSubmit();}};
 function autosize(){const t=$('prompt');t.style.height='auto';t.style.height=Math.min(220,t.scrollHeight)+'px';}
 $('prompt').oninput=autosize;
 $('stop').onclick=async()=>{if(run){try{await api('runs/'+run.id+'/stop',{});last='';await refresh();}catch(e){error(e);}}};
-$('logout').onclick=async()=>{endLive();stopVoice();await api('logout',{});$('login').hidden=false;$('shell').hidden=true;current=null;primed=false;closeRail();};
-document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{$('prompt').value=b.dataset.prompt;autosize();$('prompt').focus();});
+$('logout').onclick=async()=>{kikoVoice.clearReadback();kikoVoice.stop();await api('logout',{});$('login').hidden=false;$('shell').hidden=true;current=null;primed=false;closeRail();};
+document.querySelectorAll('[data-prompt]').forEach(b=>b.onclick=()=>{kikoVoice?.clearReadback();$('prompt').value=b.dataset.prompt;autosize();$('prompt').focus();});
 refresh().catch(()=>{});
 setInterval(async()=>{if(polling||$('shell').hidden)return;polling=true;try{await refresh();}catch(e){error(e);}finally{polling=false;}},2000);
 
@@ -187,63 +205,8 @@ function closeRail(){$('shell').classList.remove('railOpen');$('railToggle').set
 $('railToggle').onclick=()=>{const open=!$('shell').classList.contains('railOpen');$('shell').classList.toggle('railOpen',open);$('railToggle').setAttribute('aria-expanded',String(open));};
 $('railScrim').onclick=closeRail;
 
-/* ---------- voice orb ---------- */
-let orbVoice=null,meterCtx=null,meterRaf=0;
+let kikoVoice=null;
 function setOrb(s){$('orb').dataset.state=s;}
-function startMeter(stream){
- try{
-  meterCtx=new (window.AudioContext||window.webkitAudioContext)();
-  const analyser=meterCtx.createAnalyser();analyser.fftSize=256;meterCtx.createMediaStreamSource(stream).connect(analyser);
-  const data=new Uint8Array(analyser.frequencyBinCount);
-  const tick=()=>{analyser.getByteTimeDomainData(data);let sum=0;for(const v of data){const d=(v-128)/128;sum+=d*d;}const rms=Math.sqrt(sum/data.length);$('orb').style.setProperty('--level',Math.min(1,rms*4).toFixed(3));meterRaf=requestAnimationFrame(tick);};
-  tick();
- }catch{}
-}
-function stopMeter(){cancelAnimationFrame(meterRaf);meterRaf=0;meterCtx?.close().catch(()=>{});meterCtx=null;$('orb').style.removeProperty('--level');}
-
-/* ---------- spoken replies ---------- */
-let voiceBusy=false,player=null,audioURL=null,voiceEpoch=0;
-const observedReplies=new Map();
-function voiceStatus(text){$('voiceStatus').textContent=text;}
-function stopVoice(){voiceEpoch++;if(player){player.pause();player=null;}if(audioURL){URL.revokeObjectURL(audioURL);audioURL=null;}$('voiceStop').hidden=true;orbVoice=null;if(!livePeer)setOrb(run?'working':'idle');}
-async function voiceResponse(path,body,mime){
- let r;
- try{r=await fetch('/api/voice/'+path,{method:'POST',headers:{'X-Kiko-Agent':'1','Content-Type':mime||'application/json'},body:body||'{}'});}
- catch{throw Error('Connection to Kiko was interrupted. Try again.');}
- if(!r.ok){const d=await r.json();throw Error(d.detail||'Voice request failed');}
- return r;
-}
-async function playReply(mid){
- if(voiceBusy)throw Error('Please wait for the current voice request.');
- stopVoice();const epoch=voiceEpoch;voiceBusy=true;$('voiceStop').hidden=false;voiceStatus('Preparing AI voice…');orbVoice='connecting';setOrb('connecting');
- try{
-  const r=await voiceResponse('speak/'+mid);const blob=await r.blob();if(epoch!==voiceEpoch)return;
-  audioURL=URL.createObjectURL(blob);player=new Audio(audioURL);
-  player.onended=()=>{stopVoice();voiceStatus('Ready to speak.');};
-  await player.play();orbVoice='speaking';setOrb('speaking');voiceStatus('Speaking with an AI-generated voice…');
- }catch(e){stopVoice();voiceStatus('Tap Listen to play the reply.');throw Error(e.name==='NotAllowedError'?'Your browser needs a tap on Listen to enable audio playback.':e.message);}
- finally{voiceBusy=false;}
-}
-async function playApproval(aid){
- if(voiceBusy)throw Error('Please wait for the current voice request.');
- stopVoice();const epoch=voiceEpoch;voiceBusy=true;$('voiceStop').hidden=false;
- try{
-  const response=await voiceResponse('approval/'+aid);const blob=await response.blob();
-  if(epoch!==voiceEpoch)return;
-  audioURL=URL.createObjectURL(blob);player=new Audio(audioURL);
-  player.onended=()=>{stopVoice();voiceStatus('Readback finished. Use the approval card if you want to run this command.');};
-  await player.play();voiceStatus('Reading the pending command. Listening does not approve it.');
- }catch(e){stopVoice();throw e;}finally{voiceBusy=false;}
-}
-function maybeReadReply(chat){
- const replies=chat.messages.filter(m=>m.role==='assistant');const newest=replies.at(-1);
- const previous=observedReplies.get(current);observedReplies.set(current,newest?.id||0);
- if(!livePeer&&previous!==undefined&&newest&&newest.id>previous&&$('autoVoice').checked)playReply(newest.id).catch(error);
-}
-$('voiceStop').onclick=()=>{stopVoice();const task=voiceTaskIdentity();if(task){voiceControl.interrupt(task,Date.now(),false);showVoiceQuestion(false);}else voiceStatus('Voice stopped.');};
-$('autoVoice').onchange=()=>{if(!$('autoVoice').checked)stopVoice();};
-window.addEventListener('pagehide',stopVoice);
-
 /* ---------- model picker ---------- */
 let switchingModel=false,modelCatalog='';
 function updateModels(){
@@ -265,7 +228,7 @@ function updateModels(){
 $('personaPicker').onchange=async()=>{try{await api('persona',{persona:$('personaPicker').value});await refresh();}catch(e){error(e);}};
 $('modelPicker').onchange=async()=>{
  const chosen=$('modelPicker').value;switchingModel=true;$('modelPicker').disabled=true;$('error').textContent='';
- try{await api('model',{model:chosen});voiceStatus('Model changed. Spoken replies remain enabled.');await refresh();}
+ try{await api('model',{model:chosen});await refresh();}
  catch(e){error(e);}
  finally{switchingModel=false;await refresh().catch(error);}
 };
@@ -334,151 +297,6 @@ $('metricsOpen').onclick=()=>{closeRail();$('metrics').showModal();pollMetrics()
 $('metricsClose').onclick=()=>$('metrics').close();
 setInterval(pollMetrics,5000);
 
-/* ---------- live conversation (WebRTC) ---------- */
-let livePeer=null,liveStream=null,liveChannel=null,liveTimer=null,liveStarting=false;
-let liveWork=null,liveSubmitting=false,liveResponding=false;
-const voiceControl=new VoiceTaskControl();
-const liveSeenInputs=new Set(),liveSeenCalls=new Set(),liveSpeechTurns=new Map();
-function voiceTaskIdentity(){
- if(liveWork)return {...liveWork};
- return run&&['running','waiting','cancelling'].includes(run.status)?{rid:run.id,cid:current}:null;
-}
-function clearVoiceQuestion(){voiceControl.clear();$('voiceConfirm').hidden=true;}
-function liveSay(text){
- voiceStatus(text);
- liveSend({type:'response.create',response:{tool_choice:'none',instructions:'Say exactly this and nothing else: '+text}});
-}
-function showVoiceQuestion(spoken=true){
- $('voiceConfirm').hidden=false;voiceStatus('Do you want me to stop the task?');
- if(spoken)liveSay('Do you want me to stop the task?');
-}
-async function stopExactVoiceTask(task){
- clearVoiceQuestion();
- if(!task)return;
- try{
-  const chat=await api('chats/'+task.cid);
-  const target=chat.runs.find(r=>r.id===task.rid);
-  if(!target||!['running','waiting'].includes(target.status)){liveSay('That task is no longer running.');return;}
-  await api('runs/'+task.rid+'/stop',{});
-  liveSay('The task has stopped. Completed changes remain.');last='';await refresh();
- }catch(e){voiceStatus('I could not confirm the task stopped. Check the task panel.');error(e);}
-}
-$('voiceConfirmYes').onclick=()=>stopExactVoiceTask(voiceControl.confirm(voiceTaskIdentity()));
-$('voiceConfirmNo').onclick=()=>{clearVoiceQuestion();voiceStatus('Okay, the task will keep running.');};
-async function liveTranscript(text,utteranceStarted=Date.now()){
- let task=voiceTaskIdentity();
- if(task){
-  try{
-   const chat=await api('chats/'+task.cid);
-   const target=chat.runs.find(r=>r.id===task.rid);
-   if(!target||!['running','waiting','cancelling'].includes(target.status)){
-    if(liveWork?.rid===task.rid)liveWork=null;
-    clearVoiceQuestion();liveSay('That task has finished. Please say your next request.');return;
-   }
-  }catch(e){voiceStatus('I cannot verify the task state. It has not been cancelled.');return;}
- }
- const decision=voiceControl.hear(text,task,Date.now(),utteranceStarted);
- if(decision.kind==='conversation'){clearVoiceQuestion();liveSend({type:'response.create'});return;}
- if(decision.kind==='ask'){showVoiceQuestion();return;}
- $('voiceConfirm').hidden=true;
- if(decision.kind==='stop'){await stopExactVoiceTask(decision.task);return;}
- if(decision.kind==='continue'){liveSay('Okay, I will keep working.');return;}
- liveSay('The current task is still running. I have not started a new request or changed it. Say cancel the task if you want it stopped.');
-}
-function endLive(){
- clearVoiceQuestion();liveResponding=false;liveSeenInputs.clear();liveSeenCalls.clear();liveSpeechTurns.clear();
- clearTimeout(liveTimer);liveStream?.getTracks().forEach(t=>t.stop());liveStream=null;
- liveChannel?.close();liveChannel=null;const peer=livePeer;livePeer=null;peer?.close();
- $('liveAudio').pause();$('liveAudio').srcObject=null;$('liveAudio').hidden=true;
- $('liveVoice').textContent='◉ Live conversation';$('liveMute').hidden=true;liveStarting=false;
- stopMeter();document.body.classList.remove('live');setOrb(run?'working':'idle');
- voiceStatus('Live conversation ended. Microphone off.');
-}
-function liveSend(value){if(liveChannel?.readyState==='open')liveChannel.send(JSON.stringify(value));}
-async function liveTask(e){
- const channel=liveChannel;let result;let ownedTask=null,ownedSubmission=false;
- try{
-  if(e.name&&e.name!=='pi_task')throw Error('Unsupported live tool.');
-  if(liveSubmitting||voiceTaskIdentity())throw Error('A task is already running. No new request was started.');
-  liveSubmitting=true;ownedSubmission=true;
-  const args=JSON.parse(e.arguments);voiceStatus('Working on your computer…');setOrb('working');
-  if(!current)current=(await api('chats',{})).id;
-  const cid=current;const task=await api('chats/'+cid+'/send',{text:args.request});
-  ownedTask={rid:task.run,cid};liveWork=ownedTask;liveSubmitting=false;clearVoiceQuestion();
-  while(liveWork===ownedTask){
-   await new Promise(r=>setTimeout(r,1000));
-   const d=await api('chats/'+cid);const r=d.runs.find(x=>x.id===task.run);
-   if(r&&!['running','waiting','cancelling'].includes(r.status)){
-    result=['complete','partial'].includes(r.status)?(r.answer||'The task finished. Check the task panel for the result.'):r.events.filter(x=>x.kind==='error').map(x=>x.text).join(' ')||('Task '+r.status);
-    if(liveWork===ownedTask){liveWork=null;clearVoiceQuestion();}break;
-   }
-  }
-  if(!result)result='Task is still running. Check the task panel for its outcome.';
-  last='';await refresh();
- }catch(err){result='Task request could not be confirmed: '+err.message;}
- finally{if(ownedSubmission)liveSubmitting=false;}
- if(channel!==liveChannel)return;
- setOrb('listening');
- liveSend({type:'conversation.item.create',item:{type:'function_call_output',call_id:e.call_id,output:String(result).slice(0,16000)}});
- liveSend({type:'response.create'});
-}
-$('liveMute').onclick=()=>{
- if(!liveStream)return;const muted=liveStream.getAudioTracks()[0].enabled;
- liveStream.getAudioTracks().forEach(t=>t.enabled=!muted);
- $('liveMute').textContent=muted?'Unmute mic':'Mute mic';voiceStatus(muted?'Microphone muted.':'Listening — speak naturally.');
-};
-$('liveVoice').onclick=async()=>{
- if(livePeer||liveStarting){endLive();return;}
- if(!state?.configured){error(Error('Connect Google Gemini first.'));return;}
- if(voiceBusy){error(Error('Finish the current recording or voice request first.'));return;}
- liveStarting=true;stopVoice();$('error').textContent='';$('liveVoice').textContent='End conversation';
- document.body.classList.add('live');setOrb('connecting');voiceStatus('Connecting live voice… Audio is sent to Google Gemini.');
- try{
-  const peer=new RTCPeerConnection();livePeer=peer;
-  const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  if(livePeer!==peer){stream.getTracks().forEach(t=>t.stop());return;}
-  liveStream=stream;stream.getAudioTracks().forEach(t=>peer.addTrack(t,stream));startMeter(stream);
-  peer.ontrack=e=>{$('liveAudio').srcObject=e.streams[0]||new MediaStream([e.track]);$('liveAudio').hidden=false;$('liveAudio').play().catch(()=>voiceStatus('Tap play to hear live replies.'));};
-  peer.onconnectionstatechange=()=>{if(livePeer!==peer)return;if(['failed','disconnected','closed'].includes(peer.connectionState)){endLive();error(Error('Live voice disconnected. Start again.'));}};
-  const channel=peer.createDataChannel('oai-events');liveChannel=channel;
-  channel.onopen=()=>{voiceStatus('Listening — speak naturally. You can interrupt replies.');setOrb('listening');$('liveMute').hidden=false;$('liveMute').textContent='Mute mic';};
-  channel.onmessage=({data})=>{
-   let e;try{e=JSON.parse(data);}catch{return;}
-   if(e.type==='session.created')liveSend({type:'response.create',response:{output_modalities:['audio'],instructions:'Say briefly: Hello, I am Kiko. What would you like to do on your computer?'}});
-   if(e.type==='error'){error(Error(e.error?.message||'Live voice error'));voiceStatus('Live voice error — see the message below.');setOrb('error');}
-   if(e.type==='response.done'&&e.response?.status==='failed'){const detail=e.response.status_details?.error;error(Error(detail?.message||'Google Gemini could not generate a live reply. Check API credits and try again.'));voiceStatus('Live reply failed.');setOrb('error');}
-   if(e.type==='conversation.item.input_audio_transcription.failed')error(Error('Could not hear your words. Check your selected microphone.'));
-   if(e.type==='response.done')liveResponding=false;
-   if(e.type==='response.created'){liveResponding=true;voiceStatus('Preparing spoken reply…');setOrb('connecting');}
-   if(e.type==='output_audio_buffer.started'){voiceStatus('Speaking… You can interrupt.');setOrb('speaking');}
-   if(e.type==='output_audio_buffer.stopped'||e.type==='output_audio_buffer.cleared')setOrb('listening');
-   if(e.type==='input_audio_buffer.speech_started'){
-    if(e.item_id)liveSpeechTurns.set(e.item_id,Date.now());
-    if(liveResponding)liveSend({type:'response.cancel'});
-    liveSend({type:'output_audio_buffer.clear'});
-    voiceControl.interrupt(voiceTaskIdentity());
-    voiceStatus('Hearing your voice…');setOrb('hearing');
-   }
-   if(e.type==='input_audio_buffer.speech_stopped')setOrb('listening');
-   if(e.type==='response.output_audio_transcript.done'){$('liveTranscript').textContent='Kiko: '+e.transcript;voiceStatus('Listening — speak naturally.');}
-   if(e.type==='conversation.item.input_audio_transcription.completed'){
-    if(!e.item_id||liveSeenInputs.has(e.item_id))return;
-    liveSeenInputs.add(e.item_id);
-    $('liveTranscript').textContent='You: '+e.transcript;
-    liveTranscript(e.transcript,liveSpeechTurns.get(e.item_id)??0).catch(error);
-    liveSpeechTurns.delete(e.item_id);
-   }
-   if(e.type==='response.function_call_arguments.done'&&e.call_id&&!liveSeenCalls.has(e.call_id)){liveSeenCalls.add(e.call_id);liveTask(e);}
-  };
-  await peer.setLocalDescription(await peer.createOffer());
-  const r=await voiceResponse('live',JSON.stringify({sdp:peer.localDescription.sdp}));
-  const answer=await r.text();if(livePeer!==peer)return;
-  await peer.setRemoteDescription({type:'answer',sdp:answer});liveStarting=false;
-  liveTimer=setTimeout(endLive,30*60*1000);
- }catch(e){endLive();error(Error(e.name==='NotAllowedError'?'Allow microphone access to start a live conversation.':e.message));}
-};
-window.addEventListener('pagehide',endLive);
-
 /* ---------- devices: constellation map + cards + rail count ---------- */
 let devicesLoading=false;
 function paintMap(devices){
@@ -529,5 +347,15 @@ $('devicesClose').onclick=()=>$('devices').close();
 setInterval(()=>{if($('devices').open)refreshDevices();},10000);
 setInterval(()=>{if(railVisible()&&!$('devices').open)refreshDevices();},60000);
 
-// ADK demo capabilities: block microphone start before any browser permission.
-$('liveVoice').onclick=()=>error(Error('Voice is unavailable in the ADK demo.'));
+async function startSpokenTask(utterance,signal){
+ if(signal.aborted)throw new DOMException('Voice ended','AbortError');
+ const cid=current||(await api('chats',{})).id;
+ if(signal.aborted)throw new DOMException('Voice ended','AbortError');
+ current=cid;
+ const r=await fetch('/api/chats/'+encodeURIComponent(cid)+'/voice-send',{
+  method:'POST',headers:{'Content-Type':'application/json','X-Kiko-Agent':'1'},
+  signal,body:JSON.stringify({utterance})});
+ const data=await r.json();if(!r.ok)throw Error(data.detail||'Voice task was not started.');
+ last='';return {rid:data.run,cid};
+}
+kikoVoice=window.bindKikoVoice({$,api,setOrb,isWorking:()=>Boolean(run),startTask:startSpokenTask});
